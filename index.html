@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One Oven Dinner Timing Planner: see clashes as you drag | OvenJam</title>
+<meta name="description" content="Free cooking timeline calculator for one oven. Type in your dishes with their temperatures and times, drag them like blocks, and see when each one goes in. Shows clashes in space and heat, suggests a better order, prints a fridge sheet.">
+<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'">
+<meta name="theme-color" content="#e4511a">
+<link rel="canonical" href="https://priyanshugetrekt.github.io/one-oven-dinner-timing-planner/">
+<meta property="og:title" content="OvenJam: one oven dinner timing planner">
+<meta property="og:description" content="Four dishes, one oven, everything ready at seven. Drag the blocks and see every start time.">
+<meta property="og:image" content="https://priyanshugetrekt.github.io/one-oven-dinner-timing-planner/docs/banner.png">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="docs/icon.png" type="image/png">
+<link rel="apple-touch-icon" href="docs/icon.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<a class="skip" href="#oven">Skip to the oven</a>
+<div id="app">
+  <header class="top">
+    <div class="brand" aria-label="OvenJam"><img src="docs/icon.svg" alt="" width="52" height="52"><b>OvenJam</b></div>
+    <div class="title">
+      <h1>One oven dinner timing planner</h1>
+      <p>Type in your dishes, drag the blocks, see every start time. Clashes show up while you drag.</p>
+    </div>
+    <div class="menus" id="menus" role="group" aria-label="Example menus"></div>
+  </header>
+
+  <main>
+    <section class="oven" id="oven" aria-label="Oven plan">
+      <div class="panel">
+        <div class="clock">
+          <label for="serve">Dinner at</label>
+          <div class="clockrow"><button class="nudge" data-nudge="-15" aria-label="Dinner 15 minutes earlier"></button><input id="serve" autocomplete="off" spellcheck="false" aria-describedby="serveHelp"><button class="nudge" data-nudge="15" aria-label="Dinner 15 minutes later"></button></div>
+          <span id="serveHelp" class="hide">For example 19:00 or 7 pm</span>
+        </div>
+        <div class="ctl from"><label for="from">I can start from</label><input id="from" autocomplete="off" spellcheck="false"></div>
+        <div class="ctl"><span id="lblShelves">Shelves</span><div class="stepper" role="group" aria-labelledby="lblShelves"><button id="shLess" aria-label="Fewer shelves"></button><output id="shelves">2</output><button id="shMore" aria-label="More shelves"></button></div></div>
+        <div class="ctl"><span id="lblUnit">Degrees</span><div class="flip" role="group" aria-labelledby="lblUnit"><button data-unit="C">°C</button><button data-unit="F">°F</button></div></div>
+        <div class="knob" aria-hidden="true"><div class="dial" id="dial"><i></i></div><b id="dialText"></b></div>
+        <button class="big" id="solve">Pack the oven</button>
+      </div>
+      <div class="handle" aria-hidden="true"></div>
+      <div class="window" id="window">
+        <canvas id="heat" aria-hidden="true"></canvas><div class="dim" aria-hidden="true"></div>
+        <div id="stage" class="stage"></div>
+        <div class="glass" aria-hidden="true"></div>
+        <div id="empty" class="empty" hidden><b>The oven is empty</b><span>Add your first dish and it drops into place.</span><button class="big" data-add>Add a dish</button></div>
+      </div>
+      <div class="under"><p class="hint" id="hint"></p>
+        <div class="tools">
+          <button class="round" id="undo" title="Undo (Ctrl+Z)" aria-label="Undo"></button>
+          <button class="round" id="redo" title="Redo (Ctrl+Y)" aria-label="Redo"></button>
+          <button class="round" id="sound" aria-label="Sound"></button>
+          <button class="round" id="theme" aria-label="Light or dark"></button>
+          <button class="round" id="setBtn" aria-label="Oven settings" aria-expanded="false"></button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="ticket" id="ticket" aria-live="polite" aria-label="Check"></aside>
+
+    <section class="dishes" aria-labelledby="dh">
+      <div class="dhead"><h2 id="dh">Your dishes</h2><p id="exampleNote"></p><button class="ghost" id="clear">Empty the oven</button></div>
+      <div class="cards" id="cards"></div>
+    </section>
+
+    <section class="notes" aria-label="Help">
+      <details open><summary>How it works</summary>
+        <ol><li>Type in what your recipes say: heat, minutes, rest, and how far the heat may drift.</li><li>Press <b>Pack the oven</b>, or drag the blocks yourself. Left is earlier, up and down is the shelf.</li><li>Red stripes are a clash. The paper slip says why, and what to move.</li><li>In <b>cook mode</b> your phone tells you the next step. Tap <b>+5 min</b> when something runs late.</li></ol></details>
+      <details><summary>What it does not know</summary>
+        <p>All times and temperatures come from you and your recipes. OvenJam only does the clock maths. It does not know whether food is cooked or safe to eat, and it does not change cooking times when a dish shares the oven or runs a little hotter or cooler. Always check your food the way your recipe tells you.</p></details>
+      <details><summary>Privacy</summary><p>Your menu stays in this browser. Nothing is sent anywhere, there is no account and no tracking. A copied link contains the menu itself.</p></details>
+    </section>
+  </main>
+  <footer>OvenJam is free and open source. <a href="https://github.com/PriyanshuGeTRekT/one-oven-dinner-timing-planner">Code and help</a></footer>
+</div>
+
+<div class="bar" id="bar"></div>
+<div class="pop" id="settings" role="dialog" aria-label="Oven settings" hidden></div>
+<div class="pop" id="picker" role="dialog" aria-label="Picture and colour" hidden></div>
+<div class="toast" id="toast" role="status"></div>
+<div class="cook" id="cook" role="dialog" aria-modal="true" aria-label="Cook mode" hidden></div>
+<div class="sheetwrap" id="sheetwrap" role="dialog" aria-modal="true" aria-label="Fridge sheet" hidden><div class="sheetbar"><button class="ghost" id="sheetClose">Back</button><button class="ghost" id="sheetCopy">Copy as text</button><button class="big" id="sheetPrint">Print</button></div><div class="paper" id="sheet"></div></div>
+<noscript><p style="padding:20px;background:#fff">OvenJam needs JavaScript to do the maths.</p></noscript>
+
+<script src="js/engine.js"></script>
+<script src="js/menus.js"></script>
+<script src="js/icons.js"></script>
+<script src="js/sound.js"></script>
+<script src="js/heat.js"></script>
+<script src="js/app.js"></script>
+<script src="js/cook.js"></script>
+</body>
+</html>

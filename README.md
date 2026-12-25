@@ -32,8 +32,8 @@ A big meal needs several dishes at different temperatures and times, and there i
 - **Un-jam it** - suggests the smallest change that fits, often moving just one dish, and only with the numbers you typed.
 - **Honest when it cannot work** - says that a menu does not fit, why, and which single change would make it fit.
 - **Counts preheating and heat changes** - set how long your own oven takes.
-- **Cook mode** - the next step in big letters, a countdown and a chime. When you run late, tap +5, +10 or +15 minutes and the rest moves.
-- **Fridge sheet** - a printable list with times, shelves and boxes to tick.
+- **Cook mode** - the next step in big letters, a countdown and a chime. When you run late, tap +5, +10 or +15 minutes and the rest moves. Left it by mistake? Open it again and go on where you were.
+- **Fridge sheet** - a printable list with times, shelves and boxes to tick. `Ctrl+P` prints it too.
 - **Celsius and Fahrenheit, 24-hour and am/pm** - saved on your device, with a link to open the same menu on your phone.
 
 ## Open it
@@ -108,7 +108,7 @@ After downloading the repo, yes. The page asks no server for anything.
 ## What has been tested
 
 - **Engine:** all example menus in both units, 300 random menus checked minute by minute by a separate checker (no overlaps, every dish inside its heat range, ready by dinner), and 60 small menus where "impossible" was compared with trying every possible start.
-- **Page:** an automatic test in Chrome on Windows at computer size (1440 x 900) and phone sizes (390 x 844 and 360 x 740): dragging, keyboard, undo, saving, units, cook mode, running late, fridge sheet.
+- **Page:** an automatic test in Chrome on Windows at computer size (1440 x 900) and phone sizes (390 x 844 and 360 x 740): dragging, keyboard, undo, saving, units, cook mode, running late, plans that cross midnight, fridge sheet and printing.
 - **Not tested yet:** real phones and tablets, Safari, Firefox, screen readers, and printing on a real printer.
 
 ## Privacy

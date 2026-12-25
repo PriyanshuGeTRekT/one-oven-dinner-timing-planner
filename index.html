@@ -37,7 +37,7 @@
           <div class="clockrow"><button class="nudge" data-nudge="-15" aria-label="Dinner 15 minutes earlier"></button><input id="serve" autocomplete="off" spellcheck="false" aria-describedby="serveHelp"><button class="nudge" data-nudge="15" aria-label="Dinner 15 minutes later"></button></div>
           <span id="serveHelp" class="hide">For example 19:00 or 7 pm</span>
         </div>
-        <div class="ctl from"><label for="from">I can start from</label><input id="from" autocomplete="off" spellcheck="false"></div>
+        <div class="ctl from"><label for="from" id="fromLabel">I can start from</label><input id="from" autocomplete="off" spellcheck="false"></div>
         <div class="ctl"><span id="lblShelves">Shelves</span><div class="stepper" role="group" aria-labelledby="lblShelves"><button id="shLess" aria-label="Fewer shelves"></button><output id="shelves">2</output><button id="shMore" aria-label="More shelves"></button></div></div>
         <div class="ctl"><span id="lblUnit">Degrees</span><div class="flip" role="group" aria-labelledby="lblUnit"><button data-unit="C">°C</button><button data-unit="F">°F</button></div></div>
         <div class="knob" aria-hidden="true"><div class="dial" id="dial"><i></i></div><b id="dialText"></b></div>
@@ -70,7 +70,7 @@
 
     <section class="notes" aria-label="Help">
       <details open><summary>How it works</summary>
-        <ol><li>Type in what your recipes say: heat, minutes, rest, and how far the heat may drift.</li><li>Press <b>Pack the oven</b>, or drag the blocks yourself. Left is earlier, up and down is the shelf.</li><li>Red stripes are a clash. The paper slip says why, and what to move.</li><li>In <b>cook mode</b> your phone tells you the next step. Tap <b>+5 min</b> when something runs late.</li></ol></details>
+        <ol><li>Type in what your recipes say: heat, minutes, rest, and how far the heat may drift.</li><li>Press <b>Pack the oven</b>, or drag the blocks yourself. <span class="wide-only">Left is earlier, up and down is the shelf.</span><span class="small-only">Up is earlier, sideways is the shelf.</span></li><li>Red stripes are a clash. The paper slip says why, and what to move.</li><li>In <b>cook mode</b> your phone tells you the next step. Tap <b>+5 min</b> when something runs late.</li></ol></details>
       <details><summary>What it does not know</summary>
         <p>All times and temperatures come from you and your recipes. OvenJam only does the clock maths. It does not know whether food is cooked or safe to eat, and it does not change cooking times when a dish shares the oven or runs a little hotter or cooler. Always check your food the way your recipe tells you.</p></details>
       <details><summary>Privacy</summary><p>Your menu stays in this browser. Nothing is sent anywhere, there is no account and no tracking. A copied link contains the menu itself.</p></details>

@@ -369,6 +369,8 @@
     for (let k = 0; k < K; k++) best[0][k] = 0;
     const need = temps.map(a => temps.map(b => ramp(a, b, o)));
     for (let t = 0; t < n; t++) for (let k = 0; k < K; k++) {
+      // an oven typed in as "changes at once": the dial can jump without time passing
+      if (!k && t) for (let a = 0; a < K; a++) for (let b = 0; b < K; b++) if (a !== b && !need[a][b] && best[t][a] + 16 < best[t][b]) { best[t][b] = best[t][a] + 16; prev[t][b] = [t, a]; }
       const c = best[t][k];
       if (c === Infinity) continue;
       const stay = c + wish[k][t + 1] - wish[k][t];
@@ -394,8 +396,9 @@
       let [pt, pk] = prev[t][k]; const at = pt;
       if (pk !== k) {
         // nothing is inside just before: turn the dial as soon as the last dish is out
-        const len = t - pt;
-        while (pt > 0 && !act[pt - 1].length && prev[pt][pk] && prev[pt][pk][1] === pk) pt--;
+        const len = t - pt, cost = at => { let c = 0; for (let i = 0; i < len; i++) { const x = temps[pk] + (temps[k] - temps[pk]) * i / len, y = temps[pk] + (temps[k] - temps[pk]) * (i + 1) / len; c += Math.max(dist(x, at + i), dist(y, at + i)); } return c; }, now = cost(pt);
+        // not if a dish that goes in during the change would then get the wrong heat
+        while (pt > 0 && !act[pt - 1].length && cost(pt - 1) <= now && prev[pt][pk] && prev[pt][pk][1] === pk) pt--;
         t = pt + len;
         sets.unshift({ t: t0 + pt, temp: temps[k], from: temps[pk], ready: t0 + t }); points.unshift({ t: t0 + pt, temp: temps[pk] }, { t: t0 + t, temp: temps[k] });
       }

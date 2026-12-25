@@ -3,10 +3,10 @@
 window.Cook = (() => {
   const box = $('cook'), CK = 'ovenjam.cook', MIN = 60000;
   /* C: { day0 (time of minute 0), dishes, o, unit, shelves, done: [keys], doneT, practice, sim (minute, practice only), back: [] } */
-  let C = null, timer = 0, last = 0, rung = '', nagged = 0, lock = null, asked = false;
+  let C = null, doneAt = -1e9, timer = 0, last = 0, rung = '', nagged = 0, lock = null, asked = false;
   const midnight = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
   const now = () => C.practice ? C.sim : (Date.now() - C.day0) / MIN;
-  const save = () => C ? write(CK, C) : localStorage.removeItem(CK);
+  const save = () => { if (!C.practice) write(CK, C); };
   const keyOf = (s, n) => s.type + ':' + (s.id || (s.type === 'set' ? n : ''));
   function list() {
     let n = 0;
@@ -18,20 +18,27 @@ window.Cook = (() => {
   const remember = () => { C.back.push(JSON.stringify({ dishes: C.dishes, o: C.o, done: C.done, doneT: C.doneT, sim: C.sim })); if (C.back.length > 20) C.back.shift(); };
   const revert = () => { if (!C.back.length) return; Object.assign(C, JSON.parse(C.back.pop())); save(); draw(true); };
 
+  /* A cooking session that was left or reloaded. Good until three hours after dinner. */
+  const kept = () => { const c = read(CK); return c && c.v === 1 && Array.isArray(c.dishes) && c.dishes.length && c.o && Array.isArray(c.done) && !c.practice && Date.now() < c.day0 + (c.o.serve + 180) * MIN ? c : null; };
+  function resume() { const c = kept(); if (!c) return ask(); C = c; delete C.left; open(); }
+  /* When the plan starts next: k days after the day it was made for. A plan for dinner at 1:30 starts the evening before. */
+  const nextRun = (on, m) => { const k = Math.ceil((m - on) / 1440); return { k, wait: on + k * 1440 - m, today: on + k * 1440 < 1440 }; };
   function ask() {
-    const { ds, o, h } = check, m = new Date().getHours() * 60 + new Date().getMinutes(), len = o.serve - h.on, inn = h.on - m;
+    $('toast').classList.remove('on');
+    const { ds, o, h } = check, m = new Date().getHours() * 60 + new Date().getMinutes(), len = o.serve - h.on, next = nextRun(h.on, m), plan = next.today && (h.on >= m || next.wait <= 720), old = kept();
     Sound.wake && Sound.on && Sound.wake();
     asked = true;
     show(`<div class="ask"><button class="round close" data-c="close" aria-label="Close">${I.sym('x')}</button><h2>Ready to cook?</h2><p>It is ${T(m)}. In the plan the oven goes on at <b>${T(h.on)}</b> and dinner is at <b>${T(o.serve)}</b>.</p>
-<button class="big" data-c="${inn >= 0 ? 'clock' : 'now'}">${inn >= 0 ? `Follow the plan <small>first step in ${E.mins(inn)}</small>` : `Start right now <small>dinner at ${T(m + len)}</small>`}</button>
-<button class="ghost" data-c="${inn >= 0 ? 'now' : 'clock'}">${inn >= 0 ? `Start right now <small>dinner at ${T(m + len)}</small>` : `Follow the plan tomorrow <small>oven on at ${T(h.on)}</small>`}</button>
+${old ? `<button class="big" data-c="resume">Go on where you left <small>dinner at ${T(old.o.serve)}</small></button>` : ''}
+<button class="${old ? 'ghost' : 'big'}" data-c="${plan ? 'clock' : 'now'}">${plan ? `Follow the plan <small>first step in ${E.mins(next.wait)}</small>` : `Start right now <small>dinner at ${T(m + len)}</small>`}</button>
+<button class="ghost" data-c="${plan ? 'now' : 'clock'}">${plan ? `Start right now <small>dinner at ${T(m + len)}</small>` : `Follow the plan ${next.today ? 'later today' : 'tomorrow'} <small>oven on at ${T(h.on)}</small>`}</button>
 <button class="ghost" data-c="practice">Practice run <small>a minute passes every second</small></button>
 <p class="fine">Keep this page open and the screen on, or the chime cannot ring. Times are yours: check your food the way your recipe says.</p></div>`);
   }
   function begin(mode) {
     const { ds, o, h } = check, m = new Date().getHours() * 60 + new Date().getMinutes();
     let day0 = midnight(), dishes = ds.map(d => ({ ...d })), oo = { ...o };
-    if (mode === 'clock' && h.on < m) day0 += 1440 * MIN;
+    if (mode === 'clock') day0 += nextRun(h.on, m).k * 1440 * MIN;
     if (mode === 'now') { const by = m - h.on; dishes.forEach(d => { d.start += by; }); oo.serve += by; }
     C = { v: 1, day0, dishes, o: oo, unit: S.unit, done: [], doneT: -1e9, practice: mode === 'practice', sim: h.on - 2, back: [] };
     open();
@@ -40,8 +47,14 @@ window.Cook = (() => {
   async function keepAwake() { try { lock = await navigator.wakeLock?.request('screen'); } catch { /* not allowed or not supported */ } }
   document.addEventListener('visibilitychange', () => { if (!document.hidden && C) keepAwake(); });
 
-  function show(html) { box.innerHTML = html; box.hidden = false; document.body.classList.add('modal'); box.querySelector('.big,button')?.focus({ preventScroll: true }); }
-  function close() { $('toast').classList.remove('on'); box.hidden = true; document.body.classList.remove('modal'); clearInterval(timer); lock?.release?.().catch(() => {}); lock = null; C = null; asked = false; localStorage.removeItem(CK); }
+  function show(html) { box.innerHTML = html; box.hidden = false; document.body.classList.add('modal'); (box.querySelector('.big') || box.querySelector('button'))?.focus({ preventScroll: true }); }
+  function close() {
+    const stopped = C && !C.practice && C.done.length && pending().length ? { ...C, left: true } : null;
+    const practice = C && C.practice;
+    $('toast').classList.remove('on'); box.hidden = true; document.body.classList.remove('modal'); clearInterval(timer); lock?.release?.().catch(() => {}); lock = null; C = null;
+    if (stopped) { write(CK, stopped); toast('Cook mode is paused, the clock runs on.', 'Go back', resume); } else if (!asked && !practice) localStorage.removeItem(CK);
+    asked = false; document.querySelector('[data-act=cook]')?.focus({ preventScroll: true });
+  }
 
   function tick() {
     const t = performance.now(), dt = t - last; last = t;
@@ -119,7 +132,7 @@ ${oven.length ? `<section class="inside"><h3>In the oven</h3>${oven.map(d => `<d
   function finish() {
     clearInterval(timer);
     show(`<div class="ask end"><div class="plates">${C.dishes.map((d, i) => `<span class="bd food" style="--c:${COLORS[d.color][0]};--ink:${COLORS[d.color][1]};--i:${i}">${I.pic(d.icon)}</span>`).join('')}</div><h2>Dinner is served</h2><p>${C.dishes.length} dishes, one oven, on the table at ${T(C.practice ? C.o.serve : Math.round(now()))}.</p><button class="big" data-c="close">Back to the plan</button></div>`);
-    Sound.fits(0); localStorage.removeItem(CK);
+    Sound.fits(0); if (!C.practice) localStorage.removeItem(CK);
   }
 
   box.addEventListener('click', e => {
@@ -127,8 +140,9 @@ ${oven.length ? `<section class="inside"><h3>In the oven</h3>${oven.map(d => `<d
     if (b.dataset.late) return late(+b.dataset.late);
     if (b.dataset.longer) return late(5, b.dataset.longer);
     const c = b.dataset.c;
-    if (c === 'close') close(); if (c === 'clock' || c === 'now' || c === 'practice') begin(c); if (c === 'done') done(); if (c === 'back') revert();
-    if (c === 'jump') { const g = pending()[0]; if (g) { C.sim = g.t; tick(); } }
+    if (c === 'close') close(); if (c === 'clock' || c === 'now' || c === 'practice') begin(c); if (c === 'resume') resume(); if (c === 'done' && performance.now() - doneAt > 500) { doneAt = performance.now(); done(); } // a double tap must not tick off two steps
+    if (c === 'back') revert();
+    if (c === 'jump') { const g = pending()[0]; doneAt = -1e9; if (g) { C.sim = g.t; tick(); } }
     if (c === 'mute') { $('sound').click(); b.innerHTML = I.sym(prefs.sound ? 'sound' : 'mute'); }
   });
   box.addEventListener('keydown', e => {
@@ -139,7 +153,7 @@ ${oven.length ? `<section class="inside"><h3>In the oven</h3>${oven.map(d => `<d
   });
 
   // continue after a reload
-  const old = read(CK);
-  if (old && old.v === 1 && Array.isArray(old.dishes) && old.dishes.length && !old.practice && Date.now() < old.day0 + (old.o.serve + 180) * MIN) { C = old; open(); } else localStorage.removeItem(CK);
+  const old = kept();
+  if (!old) localStorage.removeItem(CK); else if (old.left) toast('Cook mode is paused, the clock runs on.', 'Go back', resume); else resume();
   return { ask, close, get state() { return C; } };
 })();

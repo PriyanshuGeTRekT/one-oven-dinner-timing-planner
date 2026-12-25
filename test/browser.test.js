@@ -63,6 +63,27 @@ const url = 'file:///' + path.resolve(__dirname, '../index.html').replace(/\\/g,
 
     // fridge sheet
     await p.locator('#ticket [data-act=sheet]').click(); assert.ok((await p.locator('#sheet').innerText()).includes('Roast chicken in, bottom shelf')); await p.locator('#sheetClose').click(); ok(T('fridge sheet'));
+    assert.equal(await p.evaluate(() => document.activeElement.dataset.act), 'sheet'); ok(T('closing the sheet puts the focus back'));
+
+    // a very long dish: labels must not pile up, and the day is named
+    await p.locator('[data-menu=sunday]').click(); await p.evaluate(() => edit('s0', 'mins', '1200')); await p.waitForTimeout(600);
+    const piled = sel => p.evaluate(q => { const r = [...document.querySelectorAll(q)].filter(e => e.offsetParent).map(e => { const g = document.createRange(); g.selectNodeContents(e); return g.getBoundingClientRect(); }); return r.some((a, i) => r.some((c, j) => j > i && a.left < c.right - 1 && c.left < a.right - 1 && a.top < c.bottom - 1 && c.top < a.bottom - 1)); }, sel);
+    assert.equal(await piled('#stage .when, #stage .serve b'), false);
+    if (v) assert.ok(await p.evaluate(() => document.querySelector('.serve b').getBoundingClientRect().bottom <= document.getElementById('window').getBoundingClientRect().bottom));
+    assert.ok(/the next day/.test(await p.locator('#ticket').innerText()) && /the day before/.test(await p.locator('#ticket').innerText()));
+    await p.locator('[data-idea="1"]').click(); assert.ok(/day before/.test(await p.locator('#fromLabel').innerText()));
+    await p.evaluate(() => openSheet()); assert.equal(await piled('#sheet .plan em'), false); assert.ok(/day before/.test(await p.locator('#sheet').innerText())); await p.locator('#sheetClose').click(); ok(T('a 20 hour dish: readable time labels and named days'));
+
+    // the Undo in the message belongs to one change only
+    await p.locator('.card [data-del]').first().click(); assert.ok(await p.locator('#toast.on button').count()); await p.locator('#shMore').click(); assert.equal(await p.locator('#toast.on').count(), 0); await p.locator('#undo').click(); await p.locator('#undo').click(); assert.equal(await p.locator('.card').count(), 4); ok(T('the Undo message goes away when something else changes'));
+
+    // Ctrl+P without opening the sheet first
+    await p.locator('[data-menu=sunday]').click(); await p.evaluate(() => { $('sheet').innerHTML = ''; dispatchEvent(new Event('beforeprint')); }); await p.emulateMedia({ media: 'print' }); assert.ok(await p.locator('#sheet').isVisible()); assert.ok((await p.locator('#sheet').innerText()).includes('Roast chicken in'));
+    await p.emulateMedia({ media: 'screen' }); await p.locator('[data-menu=puzzle]').click(); await p.evaluate(() => dispatchEvent(new Event('beforeprint'))); assert.ok(/does not fit yet/.test(await p.locator('#sheet').textContent())); ok(T('printing the page prints the sheet, with a warning when there are clashes'));
+
+    // the clock wraps at midnight, and an oven that needs no time to change heat still gets its settings
+    await p.locator('[data-menu=sunday]').click(); await p.locator('#serve').fill('23:50'); await p.keyboard.press('Enter'); await p.locator('[data-nudge="15"]').click(); assert.equal(await p.locator('#serve').inputValue(), '00:05'); assert.equal(await stamp(), 'It all fits');
+    await p.locator('[data-menu=sunday]').click(); await p.evaluate(() => { Object.assign(prefs, { up: 0, down: 0 }); refresh(); }); assert.ok(/Turn to 200/.test(await p.locator('#ticket').innerText())); await p.evaluate(() => { Object.assign(prefs, { up: 2, down: 4 }); refresh(); }); ok(T('past midnight, and an oven that changes heat at once'));
     assert.deepEqual(errors, []); assert.deepEqual(requests, []); ok(T('no errors and no network requests'));
 
     // following the real clock, with a chime and a late step
@@ -73,6 +94,11 @@ const url = 'file:///' + path.resolve(__dirname, '../index.html').replace(/\\/g,
       await q.clock.fastForward(15 * 60000 + 7 * 60000); await q.clock.runFor(500); await q.locator('[data-c=done]').click(); await q.clock.runFor(500);
       const late = await q.evaluate(() => [Cook.state.o.serve, Cook.state.dishes.find(d => d.name === 'Roast chicken').start]); assert.ok(late[0] > 1140 && late[0] <= 1150, String(late)); assert.equal(late[1] - (16 * 60 + 35), late[0] - 1140); ok('real clock: countdown, due, and a step done late moves the rest');
       await q.reload(); await q.clock.runFor(1000); assert.ok(await q.locator('#cook .next').isVisible()); ok('real clock: cook mode continues after a reload'); await q.close();
+      // an evening before the day of the dinner, a double tap, and leaving by mistake
+      const late2 = await b.newContext({ viewport: { width: 1440, height: 900 }, locale: 'en-GB' }), night = await late2.newPage(); await night.clock.install({ time: new Date(2027, 0, 9, 22, 0) }); await night.goto(url); await night.clock.runFor(1000); await night.locator('[data-menu=sunday]').click(); await night.locator('#serve').fill('1:30'); await night.keyboard.press('Enter');
+      await night.locator('#ticket [data-act=cook]').click(); assert.ok(/first step in 50 min/.test(await night.locator('.ask .big').innerText())); ok('a dinner after midnight can be followed the evening before');
+      await night.keyboard.press('Enter'); await night.clock.runFor(1000); assert.ok(/^49:|^50:/.test((await night.locator('.num').innerText()).replace(/\s/g, ''))); await night.locator('[data-c=done]').dblclick(); assert.deepEqual(await night.evaluate(() => Cook.state.done), ['on:']); ok('a double tap ticks off one step only, and Enter works without a mouse');
+      await night.locator('[data-c=close]').click(); await night.clock.runFor(200); await night.reload(); await night.clock.runFor(1000); assert.ok(await night.locator('#cook').isHidden()); await night.locator('#ticket [data-act=cook]').click(); await night.locator('[data-c=resume]').click(); assert.deepEqual(await night.evaluate(() => Cook.state.done), ['on:']); await late2.close(); ok('cook mode that was left can be continued');
       const link = await ctx.newPage(); const hash = await p.evaluate(() => { fresh('easter'); return pack64(S); }); await link.goto(url + '#menu=' + hash); await link.waitForTimeout(400); assert.equal(await link.locator('.card .name').first().inputValue(), 'Leg of lamb');
       await link.goto('about:blank'); await link.goto(url + '#menu=broken'); await link.waitForTimeout(300); assert.ok((await link.locator('#toast').innerText()).includes('could not be read')); ok('copied link opens the menu, a broken one is refused');
     }

@@ -34,6 +34,21 @@ for (const unit of ['C', 'F']) for (const { key, name } of Menus.list) if (key !
   assert.deepEqual(E.clashes(r.plan, o), []);
 });
 
+test('an oven that changes heat at once (0 minutes typed in) still gets the right settings', () => {
+  for (const [up, down] of [[0, 0], [0, .4], [.2, 0]]) for (const { key } of Menus.list) if (key !== 'impossible') {
+    const m = Menus.make(key, 'C'), o = opts(m, 'C', { up, down, preheat: 0 }), r = E.solve(m.dishes, o), h = E.heat(r.plan, o);
+    assert.equal(r.status, 'ok'); assert.ok(h.ok, key);
+    for (const d of r.plan) for (let t = d.start; t < d.start + d.mins; t++) { const x = E.tempAt(h, t + .5); assert.ok(x >= d.lo - 1e-6 && x <= d.hi + 1e-6, `${key}: ${d.name} at ${x}`); }
+    if (key === 'sunday') assert.ok(E.steps(r.plan, o).some(s => s.type === 'set'));
+  }
+});
+
+test('the dial is not turned so early that a short dish going in during the change gets too hot', () => {
+  const o = { serve: 1140, from: 900, shelves: 3, preheat: 0, up: .2, down: .4 }, d = (id, temp, lo, hi, mins, start, size) => ({ id, name: id, temp, lo, hi, mins, rest: 10, wait: null, size, start, lane: 0 });
+  const plan = [d('a', 170, 150, 180, 1, 1105, 2), d('b', 200, 180, 200, 1, 1110, 4), d('c', 230, 210, 250, 15, 1115, 4)];
+  assert.deepEqual(E.clashes(plan, o), []); assert.deepEqual(verify(plan, o), []);
+});
+
 test('impossible menu is reported, with a reason and ideas that really work', () => {
   const m = Menus.make('impossible', 'C'), o = opts(m), r = E.solve(m.dishes, o);
   assert.equal(r.status, 'impossible');

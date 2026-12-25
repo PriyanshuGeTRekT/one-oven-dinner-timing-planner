@@ -35,7 +35,10 @@ function change(fn, how = {}) {
   if (snap() !== before) { undo.push(before); if (undo.length > 120) undo.shift(); redo = []; if (!how.keepExample) S.sample = null; }
   refresh(how);
 }
-function refresh(how = {}) { write(KEY, S); render(how); }
+function refresh(how = {}) {
+  if ($('toast').querySelector('button')) $('toast').classList.remove('on'); // its Undo belongs to the change before this one
+  write(KEY, S); render(how);
+}
 function travel(a, b) { if (!a.length) return; b.push(snap()); S = JSON.parse(a.pop()); refresh({ land: true }); }
 function applyPlan(plan) { const by = new Map(plan.map(p => [p.id, p])); for (const d of S.dishes) { const p = by.get(d.id); d.start = p.start; d.lane = p.lane; } }
 
@@ -66,6 +69,7 @@ function geometry() {
   const first = ds.length ? Math.min(...ds.map(d => d.start)) - o.preheat : o.serve - 180, last = Math.max(o.serve, ...ds.map(E.end));
   let T0 = Math.floor((first - 20) / 30) * 30, T1 = Math.max(o.serve + 20, last + 10);
   if (T1 - T0 < 150) T0 = T1 - 150;
+  if (v) T1 = Math.max(T1, Math.ceil(o.serve + 34 * (o.serve - T0) / 826)); // room for the dinner time below its line, also on a very long plan
   if (v) {
     const rail = 50, el = 46, gap = 8, len = Math.min(860, Math.max(400, (T1 - T0) * 1.95)), lane = (box - rail - el - gap * (S.shelves + 1)) / L;
     return { v, T0, T1, px: len / (T1 - T0), a0: 42, c0: rail + gap / 2, lane, gap, W: box, H: 42 + len + 10, el, cEnd: box - el };
@@ -125,8 +129,8 @@ function drawStage(how) {
       : `<div class="rack" style="left:${G.a0 - 12}px;top:${c + size}px;right:0"></div><span class="shelf" style="left:16px;top:${c}px;height:${size}px">${n}</span>`;
   });
   // hours
-  const every = (G.T1 - G.T0) * G.px / 60 > 0 && 60 * G.px > (G.v ? 60 : 96) ? 30 : 60;
-  for (let t = Math.ceil(G.T0 / every) * every; t < G.T1; t += every) if (Math.abs(t - o.serve) > (G.v ? 9 : 16)) {
+  const every = [30, 60, 120, 180, 240, 360].find(m => m * G.px > (G.v ? 30 : 48)) || 720, near = t => (t < o.serve ? (o.serve - t) * G.px < (G.v ? 18 : prefs.h24 ? 76 : 90) : (t - o.serve) * G.px < (G.v ? 34 : 26));
+  for (let t = Math.ceil(G.T0 / every) * every; t < G.T1; t += every) if (!near(t)) {
     const p = along(t);
     back += G.v ? `<i class="hour" style="top:${p}px;left:${G.c0}px;right:${G.el}px"></i><span class="when" style="top:${p - 8}px;left:0;width:${G.c0 - 8}px">${Ts(t)}</span>` : `<i class="hour" style="left:${p}px;top:32px;height:${G.cEnd - 32}px"></i><span class="when" style="left:${p - 40}px;top:10px;width:80px">${Ts(t)}</span>`;
   }
@@ -163,6 +167,7 @@ function drawStage(how) {
     const slimV = G.v && (thick(d.size) < 46 || (thick(d.size) < 56 && d.mins * G.px > 112));
     e.classList.toggle('thin', slimV);
     e.classList.toggle('tall', slimV && d.mins * G.px > 84);
+    e.classList.toggle('low2', !G.v && G.lane < 70);
     e.classList.toggle('low', !G.v && d.size === 1 && G.lane < 70);
     e.setAttribute('aria-label', `${d.name}. In at ${T(d.start)}, out at ${T(E.end(d))}, ${E.where(d.lane, d.size, S.shelves)}, ${d.temp} degrees.${bad ? ' Clash.' : ''}${d.lock ? ' Pinned.' : ''} Arrow keys move it.`);
     const html = tileHTML(d);
@@ -209,10 +214,10 @@ function element(h, o, ds) {
   const P = [pt(h.on, 3), ...h.points.map(p => pt(p.t, lev(p.temp)))], q = p => p.map(n => n.toFixed(1)).join(' ');
   const line = 'M' + P.map(q).join('L'), z0 = q(pt(h.on, 0)), z1 = q(pt(h.off, 0));
   let txt = '', lastP = -99;
-  const label = (t, temp, extra = '') => { const [x, y] = pt(t, lev(temp)), p = G.v ? y : x; if (p - lastP < (G.v ? 20 : 66)) return; lastP = p; txt += G.v ? `<text x="${W - 5}" y="${y + 15}" text-anchor="end">${temp}°</text>` : `<text x="${x + 6}" y="${H - 14}">${temp}°${extra}</text>`; };
+  const label = (t, temp, extra = '') => { let [x, y] = pt(t, lev(temp)); if (!G.v) x = Math.min(x, W - 62); const p = G.v ? y : x; if (p - lastP < (G.v ? 20 : 66)) return; lastP = p; txt += G.v ? `<text x="${W - 5}" y="${y + 15}" text-anchor="end">${temp}°</text>` : `<text x="${x + 6}" y="${H - 14}">${temp}°${extra}</text>`; };
   label(h.points[0].t, h.points[0].temp, S.unit);
   if (h.ok) for (const s of h.sets) label(s.ready, s.temp, S.unit);
-  if (!G.v && h.points[0].t * 1 - h.on > 0 && (h.points[0].t - h.on) * G.px > 40) { const [x] = pt(h.on, 0); txt += `<text class="pre" x="${Math.max(4, x - 6)}" y="${H - 14}" text-anchor="end">on ${Ts(h.on)}</text>`; }
+  if (!G.v && (h.points[0].t - h.on) * G.px > 40 && pt(h.on, 0)[0] > 78) { const [x] = pt(h.on, 0); txt += `<text class="pre" x="${Math.max(4, x - 6)}" y="${H - 14}" text-anchor="end">on ${Ts(h.on)}</text>`; }
   return `<svg width="${W}" height="${H}" aria-hidden="true"><defs><linearGradient id="el" ${G.v ? 'x1="0" x2="1" y1="0" y2="0"' : 'x1="0" x2="0" y1="0" y2="1"'}><stop offset="0" stop-color="#ffcf4d"/><stop offset="1" stop-color="#ff5a14"/></linearGradient></defs><path class="fill${h.ok ? '' : ' no'}" d="M${z0}L${P.map(q).join('L')}L${z1}Z" fill="url(#el)"/><path class="wire${h.ok ? '' : ' no'}" d="${line}"/>${txt}</svg>`;
 }
 
@@ -265,7 +270,7 @@ function drawTicket() {
   } else if (v.cls === 'no') {
     h += `<ul class="why">${(plan.reasons || []).slice(0, 3).map(c => { const s = E.say(c, o, f); return `<li><b>${esc(s.title)}</b><span>${esc(s.text)}</span></li>`; }).join('')}</ul>`;
     if (!plan.complete) h += `<p class="more">With this many dishes there are a lot of orders. OvenJam has not tried them all yet.</p><button class="big wide" data-act="longer">Keep looking</button>`;
-    if (ideas && ideas.length) h += `<div class="fix"><h3>Any one of these makes it fit</h3>${ideas.map((x, i) => `<button class="idea" data-idea="${i}">${x.type === 'serve' ? `Dinner at <b>${T(x.serve)}</b>, ${E.mins(x.by)} later` : x.type === 'from' ? `Start at <b>${T(x.from)}</b>, ${E.mins(x.by)} earlier` : x.type === 'range' ? `Only if your recipe allows it: <b>${esc(x.name)}</b> at ${x.to}°${S.unit} too` : `<b>${esc(x.name)}</b> may wait ${E.mins(x.wait)}`}</button>`).join('')}</div>`;
+    if (ideas && ideas.length) h += `<div class="fix"><h3>Any one of these makes it fit</h3>${ideas.map((x, i) => `<button class="idea" data-idea="${i}">${x.type === 'serve' ? `Dinner at <b>${T(x.serve)}</b>${x.serve >= 1440 ? ' the next day' : ''}, ${E.mins(x.by)} later` : x.type === 'from' ? `Start at <b>${T(x.from)}</b>${x.from < 0 && S.from >= 0 ? ' the day before' : ''}, ${E.mins(x.by)} earlier` : x.type === 'range' ? `Only if your recipe allows it: <b>${esc(x.name)}</b> at ${x.to}°${S.unit} too` : `<b>${esc(x.name)}</b> may wait ${E.mins(x.wait)}`}</button>`).join('')}</div>`;
     if (plan.plan && plan.moves.length) h += `<button class="ghost wide" data-act="closest">Show the closest plan</button>`;
   }
   if (v.cls === 'good') h += `<div class="acts"><button class="big" data-act="cook">Cook mode</button><button class="ghost" data-act="sheet">${I.sym('print')}Fridge sheet</button><button class="ghost" data-act="link">${I.sym('link')}Copy link</button></div>`;
@@ -278,6 +283,7 @@ function drawTicket() {
 function drawPanel() {
   const set = (id, v) => { if (document.activeElement !== $(id)) $(id).value = v; };
   set('serve', T(S.serve)); set('from', T(S.from));
+  $('fromLabel').textContent = S.from < 0 ? 'Start, day before' : 'I can start from';
   $('shelves').textContent = S.shelves; $('shLess').disabled = S.shelves <= 1; $('shMore').disabled = S.shelves >= 4;
   document.querySelectorAll('[data-unit]').forEach(b => b.setAttribute('aria-pressed', b.dataset.unit === S.unit));
   $('undo').disabled = !undo.length; $('redo').disabled = !redo.length;
@@ -483,7 +489,7 @@ document.addEventListener('click', e => {
   if (q('[data-add]')) return addDish();
   if ((b = q('[data-act]'))) return act(b.dataset.act);
   if ((b = q('[data-idea]'))) return useIdea(check.ideas[+b.dataset.idea]);
-  if ((b = q('[data-nudge]'))) { let t = S.serve + +b.dataset.nudge; if (t >= 0 && t < 1440) setServe(t); return; }
+  if ((b = q('[data-nudge]'))) return setServe((S.serve + +b.dataset.nudge + 1440) % 1440);
   if ((b = q('[data-unit]'))) { prefs.unit = b.dataset.unit; write(PREF, prefs); return change(() => { S.unit = b.dataset.unit; }, { sync: true, keepExample: true }); }
   const card = q('.card');
   if (card) {
@@ -542,17 +548,21 @@ $('settings').addEventListener('change', e => { const k = e.target.dataset.p; if
 $('settings').addEventListener('click', e => { const b = e.target.closest('[data-h]'); if (!b) return; prefs.h24 = b.dataset.h === '1'; write(PREF, prefs); $('settings').querySelectorAll('[data-h]').forEach(x => x.setAttribute('aria-pressed', x === b)); refresh(); });
 
 /* ---------- fridge sheet ---------- */
-function openSheet() {
-  const { ds, o, h } = check, list = E.groups(E.steps(ds, o)), a = h.on, b = o.serve, pc = t => ((t - a) / (b - a) * 100).toFixed(2) + '%';
+function fillSheet() {
+  const { ds, o, h, cl } = check;
+  if (!ds.length) { $('sheet').innerHTML = '<h2>The oven is empty</h2><p>Add a dish in OvenJam, then print again.</p>'; return; }
+  const list = E.groups(E.steps(ds, o).filter(s => h.ok || s.type !== 'set')), a = h.on, b = o.serve, pc = t => ((t - a) / (b - a) * 100).toFixed(2) + '%';
   const L = S.shelves, rowH = 44;
   $('sheet').innerHTML = `<header><div><small>One oven, one plan</small><h2>Dinner at ${T(o.serve)}</h2></div>${`<img src="docs/icon.svg" alt="" width="64" height="64">`}</header>
-<div class="plan" style="height:${L * rowH * 1 + (L - 1) * 8 + 22}px">${shelfNames().map((n, i) => `<i style="top:${i * (rowH + 8) + rowH}px"></i>`).join('')}${ds.map(d => { const [c, ink] = COLORS[d.color], top = (d.lane >> 1) * (rowH + 8) + (d.size === 1 ? d.lane % 2 * rowH / 2 : 0), hh = d.size === 1 ? rowH / 2 : d.size === 2 ? rowH : rowH * 2 + 8; return `<span style="left:${pc(d.start)};width:${(d.mins / (b - a) * 100).toFixed(2)}%;top:${top}px;height:${hh}px;background:${c};color:${ink}">${d.mins / (b - a) > (G.v ? .18 : .085) ? esc(d.name) : ''}</span>`; }).join('')}${(() => { let x = ''; const step = b - a > 330 ? 60 : 30; for (let t = Math.ceil(a / step) * step; t <= b; t += step) x += `<em style="left:${pc(t)}${t > b - 6 ? ';transform:translateX(-100%)' : ''}">${Ts(t)}</em>`; return x; })()}</div>
-<table><thead><tr><th>Time</th><th>What to do</th><th>Done</th></tr></thead><tbody>${list.map(g => g.steps.map((s, i) => `<tr class="${i ? 'same' : ''} r-${s.type}"><td>${i ? '' : T(g.t)}</td><td>${s.type === 'serve' ? 'Everything on the table' : s.type === 'in' || s.type === 'out' ? stepText(s)[0].replace(/ <i>/, '<i>, ') : stepText(s)[0]}</td><td><span class="tick"></span></td></tr>`).join('')).join('')}</tbody></table>
+${cl.length ? `<p class="warn">This plan does not fit yet: ${plural(cl.length, 'clash', 'clashes')}. Un-jam it before you cook from this sheet.</p>` : ''}
+<div class="plan" style="height:${L * rowH * 1 + (L - 1) * 8 + 22}px">${shelfNames().map((n, i) => `<i style="top:${i * (rowH + 8) + rowH}px"></i>`).join('')}${ds.map(d => { const [c, ink] = COLORS[d.color], top = (d.lane >> 1) * (rowH + 8) + (d.size === 1 ? d.lane % 2 * rowH / 2 : 0), hh = d.size === 1 ? rowH / 2 : d.size === 2 ? rowH : rowH * 2 + 8; return `<span style="left:${pc(d.start)};width:${(d.mins / (b - a) * 100).toFixed(2)}%;top:${top}px;height:${hh}px;background:${c};color:${ink}">${d.mins / (b - a) > .085 ? `<u>${esc(d.name)}</u>` : ''}</span>`; }).join('')}${(() => { let x = ''; const step = [30, 60, 120, 180, 240].find(m => m / (b - a) > (G.v ? .15 : .08)) || 360; for (let t = Math.ceil(a / step) * step; t <= b; t += step) x += `<em style="left:${pc(t)}${t < b && t > b - (b - a) * .07 ? ';display:none' : t > b - (b - a) * .03 ? ';transform:translateX(-100%)' : t < a + (b - a) * .03 ? ';transform:none' : ''}">${Ts(t)}</em>`; return x; })()}</div>
+<table><thead><tr><th>Time</th><th>What to do</th><th>Done</th></tr></thead><tbody>${list.map(g => g.steps.map((s, i) => `<tr class="${i ? 'same' : ''} r-${s.type}"><td>${i ? '' : T(g.t) + (g.t < 0 ? '<small>day before</small>' : '')}</td><td>${s.type === 'serve' ? 'Everything on the table' : s.type === 'in' || s.type === 'out' ? stepText(s)[0].replace(/ <i>/, '<i>, ') : stepText(s)[0]}</td><td><span class="tick"></span></td></tr>`).join('')).join('')}</tbody></table>
 <div class="cols2"><div><h3>Running late?</h3><p>Everything that is not in yet moves by the same number of minutes. Dinner moves too.</p></div><div><h3>My notes</h3><p class="lines"></p></div></div>
 <footer>Times and temperatures were typed in from your recipes. OvenJam only did the clock maths. Check that everything is cooked the way your recipe says.</footer>`;
-  $('sheetwrap').hidden = false; document.body.classList.add('modal'); $('sheetPrint').focus();
 }
-function closeSheet() { $('sheetwrap').hidden = true; document.body.classList.remove('modal'); }
+function openSheet() { fillSheet(); $('sheetwrap').hidden = false; document.body.classList.add('modal'); $('sheetPrint').focus(); }
+addEventListener('beforeprint', () => { if (!drag && $('sheetwrap').hidden) fillSheet(); }); // Ctrl+P on the plan prints the sheet too
+function closeSheet() { $('sheetwrap').hidden = true; document.body.classList.remove('modal'); document.querySelector('#ticket [data-act=sheet]')?.focus({ preventScroll: true }); }
 $('sheetClose').onclick = closeSheet; $('sheetPrint').onclick = () => print();
 $('sheetCopy').onclick = () => { const strip = s => s.replace(/ ?<i>/g, ', ').replace(/<[^>]+>/g, '').replace(/ ,/g, ','); const tx = document.createElement('textarea'); tx.innerHTML = `Dinner at ${T(S.serve)}\n` + E.steps(check.ds, check.o).map(s => `${T(s.t)}  ${strip(stepText(s)[0])}`).join('\n'); copy(tx.value, 'Copied as text.'); };
 $('sheetwrap').addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
